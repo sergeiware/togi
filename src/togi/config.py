@@ -209,6 +209,19 @@ class Gate(Section):
     blocking: bool = False
 
 
+class HarnessLayer(Section):
+    """Isolated program.md agentic harness layer backed by a private tool overlay."""
+
+    overlay_dir: str = ""
+    program_file: str = "program.md"
+    rubric_file: str = "rubric.yaml"
+    isolated_run_root: str = ""
+    client: Literal["claude", "codex"] = "claude"
+    forbid_parent_context_files: bool = True
+    readonly_paths: list[str] = Field(default_factory=list)
+    max_program_lines: int = Field(default=250, ge=20)
+
+
 class Integrity(Section):
     """Paths a loop-4 fix diff and a trial process must not change, beyond those the rest of the
     config already names (the config file, cases_dir, seal.exclude_paths, graders, records)."""
@@ -252,6 +265,7 @@ class Config(Section):
     waivers: Waivers = Field(default_factory=Waivers)
     families: Families = Field(default_factory=Families)
     gate: Gate = Field(default_factory=Gate)
+    harness_layer: HarnessLayer = Field(default_factory=HarnessLayer)
     integrity: Integrity = Field(default_factory=Integrity)
     logging: Logging = Field(default_factory=Logging)
     telemetry: Telemetry = Field(default_factory=Telemetry)

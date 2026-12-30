@@ -406,3 +406,66 @@ def compare_paired(
     )
     code = EXIT_FAILING if cmp.verdict == "revert" else EXIT_OK
     return cmp.to_dict(), render_paired_comparison(cmp).rstrip("\n"), code
+
+
+def harness_run_spec(
+    cfg: Config,
+    run_id: str,
+    *,
+    client: str | None = None,
+    overlay_dir: Path | None = None,
+    run_root: Path | None = None,
+) -> Outcome:
+    """Prepare an isolated program.md harness run directory and launch spec."""
+    from togi.errors import Refusal
+    from togi.harness_layer import prepare_isolated_run
+
+    if client is not None and client not in ("claude", "codex"):
+        raise Refusal(f"client must be 'claude' or 'codex', not {client!r}")
+    spec = prepare_isolated_run(
+        cfg,
+        run_id,
+        client=client,  # type: ignore[arg-type]
+        overlay_dir=overlay_dir,
+        run_root=run_root,
+    )
+    payload = spec.to_dict()
+    lines = [
+        f"run_dir: {spec.run_dir}",
+        f"client: {spec.client}  overlay_digest={spec.overlay.overlay_digest[:12]}",
+        f"program_lines: {spec.overlay.program_lines}/{spec.overlay.max_program_lines}"
+        + (" (needs pruning)" if spec.overlay.needs_pruning else ""),
+    ]
+    return payload, "\n".join(lines), EXIT_OK
+
+
+def harness_prune(
+    cfg: Config,
+    *,
+    overlay_dir: Path | None = None,
+    apply: bool = False,
+) -> Outcome:
+    """Check or consolidate accumulated rules in the overlay's program.md."""
+    from togi.config import home_path
+    from togi.errors import Refusal
+    from togi.harness_layer import prune_program
+
+    layer = cfg.harness_layer
+    raw_overlay = overlay_dir or (home_path(layer.overlay_dir) if layer.overlay_dir else None)
+    if raw_overlay is None:
+        raise Refusal("no harness overlay configured: set [harness_layer] overlay_dir or --overlay")
+    resolved = raw_overlay if raw_overlay.is_absolute() else (cfg.root / raw_overlay)
+    result = prune_program(
+        resolved,
+        program_file=layer.program_file,
+        max_program_lines=layer.max_program_lines,
+        apply=apply,
+    )
+    payload = result.to_dict()
+    action = "applied" if result.applied else "dry-run"
+    text = (
+        f"{result.program_path}: {result.before_lines} -> {result.after_lines} lines "
+        f"(removed {result.removed_duplicates} duplicate rule(s), {action})"
+    )
+    code = EXIT_HOLD if result.needs_pruning_after else EXIT_OK
+    return payload, text, code
