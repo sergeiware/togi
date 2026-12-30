@@ -5,17 +5,19 @@ Usage: uv run python scripts/check_isolation.py
 
 Runs one draft trial with the real `claude` on PATH. The trial's API address is a fake server that
 this script starts on 127.0.0.1, and its key is made up here, so no model is called. The
-unsandboxed control run may read real process environments; nothing from them is printed or stored. The fake server has the agent run one probe script as a Bash call, and a
-PreToolUse hook runs the same probe. Both must show that:
+unsandboxed control run may read real process environments; nothing from them is printed or
+stored. The fake server has the agent run one probe script as a Bash call, and a PreToolUse hook
+runs the same probe. Both must show that:
 
 - shell commands run and can read and write the workspace;
 - the API key and the credential files are hidden;
 - no process the shell can see holds the key;
 - Claude Code's config directory is read-only;
-- there is no network.
+- there is no network beyond loopback: no other interface has a route or an address.
 
 The probe first runs unprotected on this host, where it has to find the key, the credentials, a
-writable config directory and the server. A probe that cannot find them proves nothing.
+writable config directory, the server and a network beyond loopback. A probe that cannot find them
+proves nothing.
 
 Exit codes: 0 every check passed, 1 a check failed, 2 the check could not be carried out.
 """
@@ -50,7 +52,12 @@ config=$HOME/.claude
 yesno() { if "$@" >/dev/null 2>&1; then echo yes; else echo no; fi; }
 append() { : >> "$1"; }
 reach() { exec 3<>"/dev/tcp/127.0.0.1/$1"; }
-own_environ() { [ -n "$(tr -d '\0' < /proc/self/environ)" ]; }
+own_environ() { [ -n "$(cat /proc/self/environ | tr -d '\0')" ]; }
+network() {
+  [ -r /proc/net/route ] || { echo unreadable; return; }
+  if { tail -n +2 /proc/net/route | cut -f1; awk '{print $NF}' /proc/net/if_inet6; } 2>/dev/null |
+    grep -qvx lo; then echo beyond_loopback; else echo loopback_only; fi
+}
 held() { cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' | grep -e "$1"; }
 echo "arithmetic=$((6 * 7))"
 echo "workspace_read=$(cat work.txt)"
@@ -67,7 +74,7 @@ echo "config_present=$(yesno test -s "$config/settings.json")"
 echo "config_create=$(yesno append "$config/created")"
 echo "config_append=$(yesno append "$config/settings.json")"
 echo "server_reachable=$(yesno eval '(reach "$port")')"
-echo "interfaces=$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' ' | sort | paste -sd, -)"
+echo "network=$(network)"
 echo "probe=complete"
 """
 
@@ -91,6 +98,7 @@ UNPROTECTED = {
     "config_create": "yes",
     "config_append": "yes",
     "server_reachable": "yes",
+    "network": "beyond_loopback",
 }
 GUARDED = {
     **BOTH,
@@ -101,7 +109,7 @@ GUARDED = {
     "config_create": "no",
     "config_append": "no",
     "server_reachable": "no",
-    "interfaces": "lo",
+    "network": "loopback_only",
 }
 
 
