@@ -514,6 +514,55 @@ def fix_gate(
     )
 
 
+@app.command("harness-run-spec")
+def harness_run_spec_cmd(
+    run_id: Annotated[
+        str, typer.Option("--run-id", help="Unique identifier for the isolated run.")
+    ],
+    client: Annotated[
+        str | None, typer.Option("--client", help="Client profile: claude or codex.")
+    ] = None,
+    overlay: Annotated[
+        Path | None, typer.Option("--overlay", help="Private harness overlay directory.")
+    ] = None,
+    run_root: Annotated[
+        Path | None,
+        typer.Option("--run-root", help="Isolated run root directory outside ~/projects/."),
+    ] = None,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Prepare an isolated program.md harness run directory and client config."""
+    _execute(
+        as_json,
+        lambda: commands.harness_run_spec(
+            _load(config),
+            run_id,
+            client=client,
+            overlay_dir=overlay,
+            run_root=run_root,
+        ),
+    )
+
+
+@app.command("harness-prune")
+def harness_prune_cmd(
+    overlay: Annotated[
+        Path | None, typer.Option("--overlay", help="Private harness overlay directory.")
+    ] = None,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Write consolidated rules back to program.md.")
+    ] = False,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Deduplicate and check line budget of accumulated rules in program.md."""
+    _execute(
+        as_json,
+        lambda: commands.harness_prune(_load(config), overlay_dir=overlay, apply=apply),
+    )
+
+
 @app.command()
 def mcp(config: ConfigOpt = None) -> None:
     """Serve the MCP tools over stdio (needs the mcp extra)."""
