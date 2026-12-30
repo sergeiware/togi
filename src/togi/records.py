@@ -433,6 +433,40 @@ class Reduction(Strict):
     verdict: str | None
 
 
+class ArchitectureFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category: Literal[
+        "function_length",
+        "cyclomatic_complexity",
+        "nesting_depth",
+        "file_length",
+        "duplicate_code",
+        "boundary_leak",
+        "external_check",
+        "missing_diff",
+    ]
+    path: str
+    symbol: str | None = None
+    detail: str
+    baseline_value: int | None = None
+    candidate_value: int | None = None
+    threshold: int | None = None
+
+
+class ArchitectureGateRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    passed: bool
+    blocking: bool
+    refactor_required: bool
+    base_commit: str
+    candidate_commit: str
+    files_checked: int
+    findings: list[ArchitectureFinding] = Field(default_factory=list)
+    summary: str
+
+
 class Comparison(Record):
     model_config = ConfigDict(
         extra="forbid",
@@ -487,6 +521,7 @@ class Comparison(Record):
     confirmation_plan: ConfirmationPlan | None
     confirmation_attempts: list[str]
     reduction: Reduction | None  # null: the ablation found no dead clause, or none ran
+    architecture_gate: ArchitectureGateRecord | None = None
     # A round is useful when it surfaced a confirmed regression or improvement, here or in its
     # negative control, or a listed human recorded that it informed a decision.
     useful: bool = False
