@@ -254,6 +254,43 @@ def build_server(config: Path | None = None) -> MCPServer:
             lambda: commands.fix_gate(load(), base, head, author_id, author_family, launch_sha256)
         )
 
+    @server.tool(
+        description=(
+            "Prepare an isolated program.md harness run directory outside ~/projects/ with "
+            "dedicated CLAUDE_CONFIG_DIR (--setting-sources local) or CODEX_HOME and "
+            "read-only protection for evaluator suites and held-out labels."
+        )
+    )
+    def harness_run_spec(
+        run_id: str,
+        client: str | None = None,
+        overlay_dir: str | None = None,
+        run_root: str | None = None,
+    ) -> CallToolResult:
+        return _result(
+            lambda: commands.harness_run_spec(
+                load(),
+                run_id,
+                client=client,
+                overlay_dir=Path(overlay_dir) if overlay_dir else None,
+                run_root=Path(run_root) if run_root else None,
+            )
+        )
+
+    @server.tool(
+        description=(
+            "Evaluate architecture, modularity, and anti-slop refactor checks over git diff "
+            "base..head; flags function/file size or complexity regressions, copy-paste "
+            "duplication, cross-module private imports, and optional external command checks."
+        )
+    )
+    def architecture_gate(base: str, head: str, repo: str | None = None) -> CallToolResult:
+        return _result(
+            lambda: commands.architecture_gate_check(
+                load(), base, head, repo=Path(repo) if repo else None
+            )
+        )
+
     return server
 
 

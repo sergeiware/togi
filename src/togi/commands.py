@@ -173,6 +173,16 @@ def compare_text(data: dict[str, Any]) -> str:
             f"  confirmation: {len(data['confirmation_attempts'])} of {plan['max_attempts']} "
             f"attempt(s) used; false-confirmation bound per case {1 - plan['confidence']:.4f}"
         )
+    arch = data.get("architecture_gate")
+    if arch:
+        lines.append(f"  architecture_gate: {arch['summary']}")
+        for finding in arch.get("findings", []):
+            loc = (
+                f"{finding['path']}:{finding['symbol']}"
+                if finding.get("symbol")
+                else finding["path"]
+            )
+            lines.append(f"    [{finding['category']}] {loc}: {finding['detail']}")
     lines.extend(f"  refused: {r}" for r in data.get("refusals", []))
     return "\n".join(lines)
 
@@ -356,3 +366,137 @@ def approve_judge_policy(cfg: Config, by: str) -> Outcome:
     approval = approve_policy(cfg, by)
     text = f"{approval.policy_ref}: approved by {by} ({approval.policy_sha256[:12]})"
     return approval.model_dump(mode="json"), text, EXIT_OK
+
+
+def skill_report(
+    cfg: Config,
+    baseline_run_id: str,
+    candidate_run_id: str,
+    *,
+    negative_cases: list[str] | None = None,
+    skill_name: str | None = None,
+    ceiling_threshold: float = 0.95,
+    min_uplift: float = 0.0,
+) -> Outcome:
+    """Skill activation (P/R/F1) and passive-vs-active uplift report between two runs."""
+    from togi.skills import build_skill_report, render_skill_report
+    from togi.store import Store
+
+    report = build_skill_report(
+        Store(cfg.records_path),
+        baseline_run_id,
+        candidate_run_id,
+        negative_cases=set(negative_cases or ()),
+        skill_name=skill_name,
+        ceiling_threshold=ceiling_threshold,
+        min_uplift=min_uplift,
+    )
+    code = EXIT_FAILING if report.verdict == "regression" else EXIT_OK
+    return report.to_dict(), render_skill_report(report).rstrip("\n"), code
+
+
+def compare_paired(
+    cfg: Config,
+    baseline_run_id: str,
+    candidate_run_id: str,
+    *,
+    min_tasks: int = 10,
+    margin: float = 0.0,
+) -> Outcome:
+    """Paired task-level clustered-SE suite comparison with exact permutation fallback."""
+    from togi.stats import compare_runs_paired, render_paired_comparison
+    from togi.store import Store
+
+    cmp = compare_runs_paired(
+        Store(cfg.records_path),
+        baseline_run_id,
+        candidate_run_id,
+        min_tasks=min_tasks,
+        margin=margin,
+    )
+    code = EXIT_FAILING if cmp.verdict == "revert" else EXIT_OK
+    return cmp.to_dict(), render_paired_comparison(cmp).rstrip("\n"), code
+
+
+def harness_run_spec(
+    cfg: Config,
+    run_id: str,
+    *,
+    client: str | None = None,
+    overlay_dir: Path | None = None,
+    run_root: Path | None = None,
+) -> Outcome:
+    """Prepare an isolated program.md harness run directory and launch spec."""
+    from togi.errors import Refusal
+    from togi.harness_layer import prepare_isolated_run
+
+    if client is not None and client not in ("claude", "codex"):
+        raise Refusal(f"client must be 'claude' or 'codex', not {client!r}")
+    spec = prepare_isolated_run(
+        cfg,
+        run_id,
+        client=client,  # type: ignore[arg-type]
+        overlay_dir=overlay_dir,
+        run_root=run_root,
+    )
+    payload = spec.to_dict()
+    lines = [
+        f"run_dir: {spec.run_dir}",
+        f"client: {spec.client}  overlay_digest={spec.overlay.overlay_digest[:12]}",
+        f"program_lines: {spec.overlay.program_lines}/{spec.overlay.max_program_lines}"
+        + (" (needs pruning)" if spec.overlay.needs_pruning else ""),
+    ]
+    return payload, "\n".join(lines), EXIT_OK
+
+
+def harness_prune(
+    cfg: Config,
+    *,
+    overlay_dir: Path | None = None,
+    apply: bool = False,
+) -> Outcome:
+    """Check or consolidate accumulated rules in the overlay's program.md."""
+    from togi.config import home_path
+    from togi.errors import Refusal
+    from togi.harness_layer import prune_program
+
+    layer = cfg.harness_layer
+    raw_overlay = overlay_dir or (home_path(layer.overlay_dir) if layer.overlay_dir else None)
+    if raw_overlay is None:
+        raise Refusal("no harness overlay configured: set [harness_layer] overlay_dir or --overlay")
+    resolved = raw_overlay if raw_overlay.is_absolute() else (cfg.root / raw_overlay)
+    result = prune_program(
+        resolved,
+        program_file=layer.program_file,
+        max_program_lines=layer.max_program_lines,
+        apply=apply,
+    )
+    payload = result.to_dict()
+    action = "applied" if result.applied else "dry-run"
+    text = (
+        f"{result.program_path}: {result.before_lines} -> {result.after_lines} lines "
+        f"(removed {result.removed_duplicates} duplicate rule(s), {action})"
+    )
+    code = EXIT_HOLD if result.needs_pruning_after else EXIT_OK
+    return payload, text, code
+
+
+def architecture_gate_check(
+    cfg: Config,
+    base: str,
+    head: str,
+    *,
+    repo: Path | None = None,
+) -> Outcome:
+    """Run the architecture, modularity, and anti-slop refactor gate over `base..head`."""
+    from togi.architecture_gate import check_diff
+
+    repo_root = (repo or cfg.repo_root or cfg.root).resolve()
+    record = check_diff(repo_root, base, head, cfg.architecture_gate)
+    payload = record.model_dump(mode="json")
+    lines = [record.summary]
+    for finding in record.findings:
+        loc = f"{finding.path}:{finding.symbol}" if finding.symbol else finding.path
+        lines.append(f"  [{finding.category}] {loc}: {finding.detail}")
+    code = EXIT_OK if (record.passed or not record.blocking) else EXIT_HOLD
+    return payload, "\n".join(lines), code

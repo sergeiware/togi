@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Changed: a trial's copy of a repository that leaves anything out (`seal.exclude_paths`, or
+  with `workspace.paths` everything outside those paths and the protected paths grading restores)
+  now holds one root commit of what remains and only its objects. This cuts the object store it
+  writes, and `TrialWorkspace.commit` is that commit, not the pinned source commit.
+- Fixed: `git status` failed in a trial's copy of a repository with `seal.exclude_paths`.
+- Added: a `{ repo, commit }` workspace can list `paths`. Each trial's copy then writes only those
+  files or directories to its work tree, which cuts the disk writes of a large repository.
 - Fixed: the agent of a `claude-cli` or `claude-plugin` trial could not run any shell command
   on current Claude Code releases. The engine set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, which adds a
   sandbox that forbids the engine's shell guard inside it. The guard already hides the same names

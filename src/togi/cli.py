@@ -346,6 +346,70 @@ def approve_judge_policy(
     _execute(as_json, lambda: commands.approve_judge_policy(_load(config), by))
 
 
+@app.command("skill-report")
+def skill_report(
+    baseline_run_id: Annotated[str, typer.Argument(help="Baseline (no-skill / passive) run id.")],
+    candidate_run_id: Annotated[str, typer.Argument(help="Candidate (active skill) run id.")],
+    negative_case: Annotated[
+        list[str] | None,
+        typer.Option("--negative-case", help="Case id that must NOT trigger the skill."),
+    ] = None,
+    skill: Annotated[
+        str | None,
+        typer.Option("--skill", help="Optional skill name to match in transcript Skill calls."),
+    ] = None,
+    ceiling: Annotated[
+        float,
+        typer.Option("--ceiling", help="Baseline rate at/above which zero uplift is cannot-tell."),
+    ] = 0.95,
+    min_uplift: Annotated[
+        float,
+        typer.Option("--min-uplift", help="Minimum positive uplift required for uplift verdict."),
+    ] = 0.0,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Report skill activation (precision, recall, F1) and passive-vs-active uplift."""
+    _execute(
+        as_json,
+        lambda: commands.skill_report(
+            _load(config),
+            baseline_run_id,
+            candidate_run_id,
+            negative_cases=negative_case,
+            skill_name=skill,
+            ceiling_threshold=ceiling,
+            min_uplift=min_uplift,
+        ),
+    )
+
+
+@app.command("compare-paired")
+def compare_paired(
+    baseline_run_id: Annotated[str, typer.Argument(help="Baseline run id.")],
+    candidate_run_id: Annotated[str, typer.Argument(help="Candidate run id.")],
+    min_tasks: Annotated[
+        int, typer.Option("--min-tasks", help="Minimum shared tasks for clustered Student-t CI.")
+    ] = 10,
+    margin: Annotated[
+        float, typer.Option("--margin", help="Minimum uplift margin required for keep verdict.")
+    ] = 0.0,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Compare two runs on shared tasks with paired clustered SE, pass^k, and ICC."""
+    _execute(
+        as_json,
+        lambda: commands.compare_paired(
+            _load(config),
+            baseline_run_id,
+            candidate_run_id,
+            min_tasks=min_tasks,
+            margin=margin,
+        ),
+    )
+
+
 fix_app = typer.Typer(
     no_args_is_help=True, help="Checks on a fix an agent wrote: brief, diff check, verdicts."
 )
@@ -447,6 +511,75 @@ def fix_gate(
         lambda: commands.fix_gate(
             _load(config), base, head, author_id, author_family, launch_sha256
         ),
+    )
+
+
+@app.command("harness-run-spec")
+def harness_run_spec_cmd(
+    run_id: Annotated[
+        str, typer.Option("--run-id", help="Unique identifier for the isolated run.")
+    ],
+    client: Annotated[
+        str | None, typer.Option("--client", help="Client profile: claude or codex.")
+    ] = None,
+    overlay: Annotated[
+        Path | None, typer.Option("--overlay", help="Private harness overlay directory.")
+    ] = None,
+    run_root: Annotated[
+        Path | None,
+        typer.Option("--run-root", help="Isolated run root directory outside ~/projects/."),
+    ] = None,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Prepare an isolated program.md harness run directory and client config."""
+    _execute(
+        as_json,
+        lambda: commands.harness_run_spec(
+            _load(config),
+            run_id,
+            client=client,
+            overlay_dir=overlay,
+            run_root=run_root,
+        ),
+    )
+
+
+@app.command("harness-prune")
+def harness_prune_cmd(
+    overlay: Annotated[
+        Path | None, typer.Option("--overlay", help="Private harness overlay directory.")
+    ] = None,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Write consolidated rules back to program.md.")
+    ] = False,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Deduplicate and check line budget of accumulated rules in program.md."""
+    _execute(
+        as_json,
+        lambda: commands.harness_prune(_load(config), overlay_dir=overlay, apply=apply),
+    )
+
+
+@app.command("architecture-gate")
+def architecture_gate_cmd(
+    base: Annotated[str, typer.Option("--base", help="Baseline git commit or ref.")],
+    head: Annotated[str, typer.Option("--head", help="Candidate git commit or ref.")],
+    repo: Annotated[
+        Path | None, typer.Option("--repo", help="Git repository root (default: config repo).")
+    ] = None,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Evaluate architecture, modularity, and anti-slop refactor checks on base..head.
+
+    Exits 0 when clean (or advisory), 3 when blocking findings require a refactor pass.
+    """
+    _execute(
+        as_json,
+        lambda: commands.architecture_gate_check(_load(config), base, head, repo=repo),
     )
 
 

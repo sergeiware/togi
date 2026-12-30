@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from togi import anchors, waivers
+from togi import anchors, architecture_gate, waivers
 from togi.bounds import failure_rate_lower_bound, failure_rate_upper_bound
 from togi.config import Config
 from togi.engine import (
@@ -812,6 +812,7 @@ def compare_runs(
             record_refusal(store, chosen, candidate_run_id, exc)
             raise
     cmp = ablation(cfg, store, cmp, base, cand, confirm)
+    cmp = architecture_gate.apply_architecture_gate(cfg, cmp, base, cand)
     _write_verdict(store, cmp, cand.run)
     return cmp
 
