@@ -252,3 +252,10 @@ suite requires them:
    compare passive context against active skill delivery (`--baseline`) and report trigger
    precision, recall, and F1 (including negative-trigger controls) over subscription-backed CLI
    runners.
+5. **Architecture, modularity, and anti-slop refactor gate (`togi.architecture_gate`, `togi.compare`):**
+   before a `harness_commit` keep becomes promotable, evaluate `base..candidate` for newly
+   introduced or worsened function length, cyclomatic complexity, nesting depth, file length,
+   copy-pasted duplicate functions, cross-module private-symbol imports, and optional external
+   architecture commands. Blocking findings downgrade `keep` to `keep-provisional` (`promotable=False`,
+   exit 3) until a refactor pass resolves them. Also exposed as `togi architecture-gate` and the
+   `architecture_gate` MCP tool.

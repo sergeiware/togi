@@ -514,6 +514,26 @@ def fix_gate(
     )
 
 
+@app.command("architecture-gate")
+def architecture_gate_cmd(
+    base: Annotated[str, typer.Option("--base", help="Baseline git commit or ref.")],
+    head: Annotated[str, typer.Option("--head", help="Candidate git commit or ref.")],
+    repo: Annotated[
+        Path | None, typer.Option("--repo", help="Git repository root (default: config repo).")
+    ] = None,
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Evaluate architecture, modularity, and anti-slop refactor checks on base..head.
+
+    Exits 0 when clean (or advisory), 3 when blocking findings require a refactor pass.
+    """
+    _execute(
+        as_json,
+        lambda: commands.architecture_gate_check(_load(config), base, head, repo=repo),
+    )
+
+
 @app.command()
 def mcp(config: ConfigOpt = None) -> None:
     """Serve the MCP tools over stdio (needs the mcp extra)."""

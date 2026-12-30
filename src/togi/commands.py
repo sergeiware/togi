@@ -173,6 +173,16 @@ def compare_text(data: dict[str, Any]) -> str:
             f"  confirmation: {len(data['confirmation_attempts'])} of {plan['max_attempts']} "
             f"attempt(s) used; false-confirmation bound per case {1 - plan['confidence']:.4f}"
         )
+    arch = data.get("architecture_gate")
+    if arch:
+        lines.append(f"  architecture_gate: {arch['summary']}")
+        for finding in arch.get("findings", []):
+            loc = (
+                f"{finding['path']}:{finding['symbol']}"
+                if finding.get("symbol")
+                else finding["path"]
+            )
+            lines.append(f"    [{finding['category']}] {loc}: {finding['detail']}")
     lines.extend(f"  refused: {r}" for r in data.get("refusals", []))
     return "\n".join(lines)
 
@@ -406,3 +416,24 @@ def compare_paired(
     )
     code = EXIT_FAILING if cmp.verdict == "revert" else EXIT_OK
     return cmp.to_dict(), render_paired_comparison(cmp).rstrip("\n"), code
+
+
+def architecture_gate_check(
+    cfg: Config,
+    base: str,
+    head: str,
+    *,
+    repo: Path | None = None,
+) -> Outcome:
+    """Run the architecture, modularity, and anti-slop refactor gate over `base..head`."""
+    from togi.architecture_gate import check_diff
+
+    repo_root = (repo or cfg.repo_root or cfg.root).resolve()
+    record = check_diff(repo_root, base, head, cfg.architecture_gate)
+    payload = record.model_dump(mode="json")
+    lines = [record.summary]
+    for finding in record.findings:
+        loc = f"{finding.path}:{finding.symbol}" if finding.symbol else finding.path
+        lines.append(f"  [{finding.category}] {loc}: {finding.detail}")
+    code = EXIT_OK if (record.passed or not record.blocking) else EXIT_HOLD
+    return payload, "\n".join(lines), code

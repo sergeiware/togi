@@ -57,6 +57,139 @@
       "title": "AblationEntry",
       "type": "object"
     },
+    "ArchitectureFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "baseline_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Value"
+        },
+        "candidate_value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate Value"
+        },
+        "category": {
+          "enum": [
+            "function_length",
+            "cyclomatic_complexity",
+            "nesting_depth",
+            "file_length",
+            "duplicate_code",
+            "boundary_leak",
+            "external_check",
+            "missing_diff"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "symbol": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symbol"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        }
+      },
+      "required": [
+        "category",
+        "path",
+        "detail"
+      ],
+      "title": "ArchitectureFinding",
+      "type": "object"
+    },
+    "ArchitectureGateRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "base_commit": {
+          "title": "Base Commit",
+          "type": "string"
+        },
+        "blocking": {
+          "title": "Blocking",
+          "type": "boolean"
+        },
+        "candidate_commit": {
+          "title": "Candidate Commit",
+          "type": "string"
+        },
+        "files_checked": {
+          "title": "Files Checked",
+          "type": "integer"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/ArchitectureFinding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "refactor_required": {
+          "title": "Refactor Required",
+          "type": "boolean"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "passed",
+        "blocking",
+        "refactor_required",
+        "base_commit",
+        "candidate_commit",
+        "files_checked",
+        "summary"
+      ],
+      "title": "ArchitectureGateRecord",
+      "type": "object"
+    },
     "ArmCounts": {
       "additionalProperties": false,
       "properties": {
@@ -350,6 +483,17 @@
       ],
       "default": null,
       "title": "Ablation"
+    },
+    "architecture_gate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArchitectureGateRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "arms_key": {
       "title": "Arms Key",
