@@ -275,6 +275,20 @@ def build_server(config: Path | None = None) -> MCPServer:
             )
         )
 
+    @server.tool(
+        description=(
+            "Evaluate architecture, modularity, and anti-slop refactor checks over git diff "
+            "base..head; flags function/file size or complexity regressions, copy-paste "
+            "duplication, cross-module private imports, and optional external command checks."
+        )
+    )
+    def architecture_gate(base: str, head: str, repo: str | None = None) -> CallToolResult:
+        return _result(
+            lambda: commands.architecture_gate_check(
+                load(), base, head, repo=Path(repo) if repo else None
+            )
+        )
+
     return server
 
 

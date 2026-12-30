@@ -222,6 +222,29 @@ class HarnessLayer(Section):
     max_program_lines: int = Field(default=250, ge=20)
 
 
+class ArchitectureGate(Section):
+    """Structural, modularity, and anti-slop refactor gate run before keeping a candidate."""
+
+    enabled: bool = True
+    blocking: bool = True
+    require_git_diff: bool = False
+    max_function_lines: int = Field(default=80, ge=1)
+    max_cyclomatic_complexity: int = Field(default=15, ge=1)
+    max_nesting_depth: int = Field(default=5, ge=1)
+    max_file_lines: int = Field(default=600, ge=1)
+    min_duplicate_lines: int = Field(default=12, ge=2)
+    check_boundary_leaks: bool = True
+    include_paths: list[str] = Field(default_factory=list)
+    exclude_paths: list[str] = Field(default_factory=lambda: ["tests/", "evals/"])
+    command: list[str] = Field(default_factory=list)
+    timeout_s: float = Field(default=120, gt=0)
+
+    @field_validator("command")
+    @classmethod
+    def _expand_executable(cls, argv: list[str]) -> list[str]:
+        return [expand_home(argv[0]), *argv[1:]] if argv else argv
+
+
 class Integrity(Section):
     """Paths a loop-4 fix diff and a trial process must not change, beyond those the rest of the
     config already names (the config file, cases_dir, seal.exclude_paths, graders, records)."""
@@ -266,6 +289,7 @@ class Config(Section):
     families: Families = Field(default_factory=Families)
     gate: Gate = Field(default_factory=Gate)
     harness_layer: HarnessLayer = Field(default_factory=HarnessLayer)
+    architecture_gate: ArchitectureGate = Field(default_factory=ArchitectureGate)
     integrity: Integrity = Field(default_factory=Integrity)
     logging: Logging = Field(default_factory=Logging)
     telemetry: Telemetry = Field(default_factory=Telemetry)
