@@ -60,7 +60,8 @@ def build_server(config: Path | None = None) -> MCPServer:
         description=(
             "Run a suite and return its SuiteRun and outcome totals, as `run --json` prints. "
             "arm is baseline or candidate; a candidate run names candidate_dimension. draft "
-            "runs unadmitted cases into a draft run that nothing compares."
+            "runs unadmitted cases into a draft run that nothing compares. "
+            "Set trial_limit to pause a fixture run after that many trials."
         )
     )
     def run_suite(
@@ -72,6 +73,7 @@ def build_server(config: Path | None = None) -> MCPServer:
         artifact_digest: str | None = None,
         commit: str | None = None,
         draft: bool = False,
+        trial_limit: int | None = None,
     ) -> CallToolResult:
         return _result(
             lambda: commands.run(
@@ -84,8 +86,13 @@ def build_server(config: Path | None = None) -> MCPServer:
                 artifact_digest=artifact_digest,
                 commit=commit,
                 draft=draft,
+                trial_limit=trial_limit,
             )
         )
+
+    @server.tool(description="Continue a paused fixture run by up to trial_limit more trials.")
+    def resume_suite(run_id: str, trial_limit: int) -> CallToolResult:
+        return _result(lambda: commands.resume(load(), run_id, trial_limit))
 
     @server.tool(description="A run's per-case pass counts with their failure-rate bounds.")
     def report(run_id: str) -> CallToolResult:

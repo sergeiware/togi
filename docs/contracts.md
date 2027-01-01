@@ -871,7 +871,9 @@ togi admit CASE_DIR [--reviewer ...] run admission (reference, null, adversarial
                                             write the validation table
 togi run --suite NAME [--arm baseline|candidate] [--candidate-dimension FIELD]
                 [--trials K] [--case ID ...] [--artifact-digest SHA] [--commit SHA] [--draft]
+                [--trial-limit N]
                                             --draft: run unadmitted cases (section 2.1)
+togi resume RUN_ID --trial-limit N    continue the next N trials in the same run
 togi report RUN_ID [--summary] [--json]
 togi report --compare COMPARISON_ID [--format text|markdown] [--json]
 togi compare BASELINE_RUN_ID|latest CANDIDATE_RUN_ID [--confirm] [--json]
@@ -899,6 +901,13 @@ togi mcp                             serve the MCP tools over stdio (extra mcp)
 
 Every command takes `--config PATH` and `--json` (machine-readable output on stdout; logs go to
 stderr).
+
+`run --trial-limit N` pauses after at most N trials. `resume RUN_ID --trial-limit N` verifies the
+saved records and continues the same run in its original trial order. A deliberate pause returns
+exit 3 and `paused: true` in JSON. The stored run stays in the `running` state until it finishes.
+This path requires fixture workspaces and a single arm with spending disabled. Batched trials
+and runner plugins are excluded. The limit counts trials and does not measure subscription use.
+Resume refuses changed inputs or an interrupted trial whose outcome could not be confirmed.
 
 A refused `admit` keeps every trial it ran. Its message lists one line per trial (outcome, exit
 code, the blocking graders that failed, and the stdout and stderr paths), and its `--json` error
@@ -932,7 +941,7 @@ Exit codes, fixed:
 | 0 | Success; for `compare`, verdict `keep`, `keep-with-waiver` or `advisory` |
 | 1 | Internal error |
 | 2 | Refusal: invalid config or case, admission refused, budget refused or overshot, unresolved usage, a host refusal (no sandbox, credential error), a trial that could reach a protected path, key mismatch, chain broken or a signature refused, a confirmation attempt past the plan's cap, a draft run given to `compare`, `verify --rerun`, `mark-useful`, `review-revert` or `calibrate`, a fix diff refused or failed by its verifier |
-| 3 | `compare` verdict `hold-for-confirmation`, `waiver-pending` or `keep-provisional`; `fix gate` decision `hold` |
+| 3 | Deliberate trial pause, `compare` verdict `hold-for-confirmation`, `waiver-pending` or `keep-provisional`, or `fix gate` decision `hold` |
 | 4 | `compare` verdict `revert` |
 | 5 | `run` completed with at least one failing or erroring trial |
 
@@ -945,7 +954,8 @@ Exit codes, fixed:
 |---|---|---|
 | `list_suites` | none | `{suites: [...]}`, each suite's config table (no CLI command) |
 | `validate` | none | `validate --json` |
-| `run_suite` | `suite`, `arm` (default `baseline`), `trials?`, `cases?`, `candidate_dimension?`, `artifact_digest?`, `commit?`, `draft` (default false) | `run --json`: the SuiteRun as the store holds it, and `totals` |
+| `run_suite` | `suite`, `arm` (default `baseline`), `trials?`, `cases?`, `candidate_dimension?`, `artifact_digest?`, `commit?`, `draft` (default false), `trial_limit?` | `run --json`: the SuiteRun as the store holds it, and `totals` |
+| `resume_suite` | `run_id`, `trial_limit` | `resume --json`: the same run with more trials, including `paused: true` if it paused again |
 | `report` | `run_id` | `report --json` |
 | `compare` | `baseline_run_id` (a run id or `latest`), `candidate_run_id`, `confirm` (default false) | `compare --json`: the Comparison; a refusal is an error naming each difference |
 | `rounds` | none | `rounds --json`: `{rounds, useful, useful_comparison_ids, required, nightly_allowed}` |

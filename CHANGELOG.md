@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixture suites can pause between trials with `togi run --trial-limit` and continue under the
+  same run ID with `togi resume`. Resume verifies the saved records before starting more trials.
+
 - Changed: a trial's copy of a repository that leaves anything out (`seal.exclude_paths`, or
   with `workspace.paths` everything outside those paths and the protected paths grading restores)
   now holds one root commit of what remains and only its objects. This cuts the object store it

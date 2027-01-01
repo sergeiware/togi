@@ -19,7 +19,7 @@ needs_mcp = pytest.mark.skipif(
 )
 CASE = 'prompt = "true"\n[[graders]]\ntype = "exit_code"\nspec = { equals = 0 }\n'
 PLUGIN_MCP = Path(__file__).resolve().parents[1] / "plugins" / "claude-code" / ".mcp.json"
-TOOLS = {"list_suites", "validate", "run_suite", "report", "compare", "rounds", "verify",
+TOOLS = {"list_suites", "validate", "run_suite", "resume_suite", "report", "compare", "rounds", "verify",
          "read_trace", "fix_brief", "check_fix_diff", "record_fix_verdict", "fix_gate",
          "check_agent_reach", "judge", "calibrate", "review_revert",
          "approve_judge_policy", "harness_run_spec", "architecture_gate"}  # fmt: skip
@@ -68,6 +68,21 @@ def test_given_the_packaged_server_when_run_suite_is_called_then_it_returns_the_
         cli_report.stdout
     )
     assert call(cfg, "verify", {"run_id": run_id}).structured_content["chain"] == "ok"
+
+
+@needs_bwrap
+@needs_mcp
+def test_mcp_resumes_a_run_started_by_the_cli(tmp_path: Path) -> None:
+    cfg = project(tmp_path)
+    started = cli(
+        "run", "--suite", "s", "--trials", "2", "--trial-limit", "1", "--config", str(cfg), "--json"
+    )
+    assert started.exit_code == 3, started.output
+    run_id = json.loads(started.stdout)["run"]["run_id"]
+    resumed = call(cfg, "resume_suite", {"run_id": run_id, "trial_limit": 1})
+    assert resumed.is_error is False
+    assert resumed.structured_content["run"]["run_id"] == run_id
+    assert resumed.structured_content["totals"]["pass"] == 2
 
 
 @needs_mcp
