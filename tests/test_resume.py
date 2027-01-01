@@ -1,3 +1,5 @@
+import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -57,3 +59,64 @@ def test_resume_refuses_changed_inputs_or_unconfirmed_work(tmp_path: Path, chang
     code, response = cli_json("resume", run_id, "--trial-limit", "1", "--config", str(config))
     assert code == 2, response
     assert store.records_path(run_id).read_bytes() == before
+
+
+@needs_bwrap
+def test_strict_admission_preserves_the_checkpoint_on_hold(tmp_path: Path) -> None:
+    hold = tmp_path / "hold"
+    hold.write_text("admit")
+    command = [
+        sys.executable,
+        "-c",
+        "import pathlib, sys; sys.exit(2 if pathlib.Path(sys.argv[1]).read_text() == 'hold' else 0)",
+        str(hold),
+    ]
+    config = str(
+        project(
+            tmp_path,
+            ("a", PASSING),
+            extra=f"""
+[admission]
+strict = true
+command = {json.dumps(command)}
+""",
+        )
+    )
+    code, started = cli_json(
+        "run", "--suite", "s", "--trials", "2", "--trial-limit", "1", "--config", config
+    )
+    assert code == 3, started
+    run_id = started["run"]["run_id"]
+    store = Store(tmp_path / "rec")
+    before = store.records_path(run_id).read_bytes()
+    hold.write_text("hold")
+
+    code, refused = cli_json("resume", run_id, "--trial-limit", "1", "--config", config)
+    assert code == 2, refused
+    assert refused["error"] == "admission command refused the trial (exit 2)"
+    assert refused["run_id"] == run_id
+    assert store.records_path(run_id).read_bytes() == before
+
+    hold.write_text("admit")
+    code, resumed = cli_json("resume", run_id, "--trial-limit", "1", "--config", config)
+    assert code == 0, resumed
+    assert resumed["run"]["run_id"] == run_id
+    assert store.verify(run_id).records == 2
+
+
+@needs_bwrap
+def test_legacy_admission_hold_still_runs_the_trial(tmp_path: Path) -> None:
+    command = [sys.executable, "-c", "raise SystemExit(2)"]
+    config = project(
+        tmp_path,
+        ("a", PASSING),
+        extra=f"""
+[admission]
+command = {json.dumps(command)}
+""",
+    )
+    code, result = cli_json("run", "--suite", "s", "--config", str(config))
+    assert code == 0, result
+    run_id = result["run"]["run_id"]
+    records = Store(tmp_path / "rec").read_records(run_id)
+    assert records[0].admission.exit_code == 2

@@ -86,6 +86,7 @@ DEFAULT_VOCABULARY = [
 
 
 class Admission(Section):
+    strict: bool = False
     max_concurrency: int = Field(default=1, ge=1)
     command: list[str] = Field(default_factory=list)
     vocabulary: list[str] = Field(default_factory=lambda: list(DEFAULT_VOCABULARY))
