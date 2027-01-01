@@ -87,8 +87,18 @@ def _commit_exists(repo_root: Path, rev: str) -> bool:
 
 
 def _git_show(repo_root: Path, rev: str, rel_path: str) -> str | None:
-    proc = _git(repo_root, "show", f"{rev}:{rel_path}")
-    return proc.stdout if proc.returncode == 0 else None
+    """The file's text at `rev`, or None when it is absent there or is not text."""
+    proc = subprocess.run(
+        ["git", "-C", str(repo_root), "show", f"{rev}:{rel_path}"],
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    try:
+        return proc.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def _changed_files(repo_root: Path, base: str, head: str) -> list[str]:
