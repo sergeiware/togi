@@ -827,11 +827,18 @@ def _step(
     index: int,
     seals: SealStore,
     peers: tuple[SealStore, ...],
+    *,
+    seed: int | None = None,
 ) -> None:
     run = prep.run
     bind_contextvars(run_id=run.run_id, case_id=case.case_id, trial=t)
     spec = TrialSpec(
-        run.run_id, case.case_id, t, prep.rng.randrange(2**31), index, trials=run.trial_count
+        run.run_id,
+        case.case_id,
+        t,
+        prep.rng.randrange(2**31) if seed is None else seed,
+        index,
+        trials=run.trial_count,
     )
     identity = prep.identities[case.runner]
     out = execute_trial(
@@ -946,17 +953,7 @@ def execute_runs(preps: list[PreparedRun]) -> list[SuiteRun]:
                     _step(p, cases[case_id], t, index, seals, peers)
             unbind_contextvars("case_id", "trial")
             for p in preps:
-                done = [
-                    run.model_copy(
-                        update={
-                            "member_record_ids": members,
-                            "state": "complete",
-                            "ended_at": datetime.now(UTC),
-                            **solved_rates(written),
-                        }
-                    )
-                    for run, members, written in p.runs()
-                ]
+                done = [completed_run(run, members, written) for run, members, written in p.runs()]
                 for run in done:
                     p.store.write_suite_run(run)
                     log.info("run.finished", run_id=run.run_id, records=len(run.member_record_ids))
@@ -979,6 +976,17 @@ def execute_runs(preps: list[PreparedRun]) -> list[SuiteRun]:
         unbind_contextvars("run_id", "case_id", "trial")
         close_run_log()
     return [p.run for p in preps]
+
+
+def completed_run(run: SuiteRun, members: list[str], written: list[RoundRecord]) -> SuiteRun:
+    return run.model_copy(
+        update={
+            "member_record_ids": members,
+            "state": "complete",
+            "ended_at": datetime.now(UTC),
+            **solved_rates(written),
+        }
+    )
 
 
 def prepare_round(
@@ -1032,6 +1040,8 @@ def run_suite(
     artifact_digest: str | None = None,
     commit: str | None = None,
     draft: bool = False,
+    *,
+    trial_limit: int | None = None,
 ) -> SuiteRun:
     """Run every trial of a suite and return the completed SuiteRun.
 
@@ -1039,19 +1049,15 @@ def run_suite(
     candidate arm too (`prepare_round`). A `draft` run skips admission, not the seal, sandbox or
     reach check, and is marked draft in the run and every record.
     """
-    return execute_round(
-        *prepare_round(
-            cfg,
-            suite,
-            arm,
-            candidate_dimension,
-            trials,
-            case_ids,
-            artifact_digest,
-            commit,
-            draft=draft,
-        )
+    prep, control = prepare_round(
+        cfg, suite, arm, candidate_dimension, trials, case_ids, artifact_digest, commit, draft=draft
     )
+    if trial_limit is None:
+        return execute_round(prep, control)
+
+    from togi.checkpoint import start
+
+    return start(prep, control, trial_limit)
 
 
 def _record_fields(

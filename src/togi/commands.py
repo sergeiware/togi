@@ -16,6 +16,7 @@ from togi import logging as elog
 from togi import telemetry
 from togi.config import Config, load_config
 from togi.errors import TogiError
+from togi.records import SuiteRun
 
 EXIT_OK, EXIT_INTERNAL, EXIT_REFUSAL, EXIT_HOLD, EXIT_FAILING = 0, 1, 2, 3, 5
 NOT_IMPLEMENTED = "not implemented in this version"
@@ -79,11 +80,11 @@ def run(
     artifact_digest: str | None = None,
     commit: str | None = None,
     draft: bool = False,
+    trial_limit: int | None = None,
 ) -> Outcome:
     """Run a suite. The payload is the SuiteRun as written to the store, plus outcome totals.
     A `draft` run runs unadmitted cases; its payload says that nothing compares it."""
     from togi.engine import run_suite
-    from togi.store import Store
 
     result = run_suite(
         cfg,
@@ -95,7 +96,20 @@ def run(
         artifact_digest=artifact_digest,
         commit=commit,
         draft=draft,
+        trial_limit=trial_limit,
     )
+    return _run_outcome(cfg, result)
+
+
+def resume(cfg: Config, run_id: str, trial_limit: int) -> Outcome:
+    from togi import checkpoint
+
+    return _run_outcome(cfg, checkpoint.resume(cfg, run_id, trial_limit))
+
+
+def _run_outcome(cfg: Config, result: SuiteRun) -> Outcome:
+    from togi.store import Store
+
     store = Store(cfg.records_path)
 
     def totals_of(run_id: str) -> dict[str, int]:
@@ -104,8 +118,11 @@ def run(
 
     totals = totals_of(result.run_id)
     payload: dict[str, Any] = {"run": result.model_dump(mode="json"), "totals": totals}
-    if draft:
+    if result.draft:
         payload["draft_notice"] = DRAFT_NOTICE
+    if result.state == "running":
+        payload["paused"] = True
+        return payload, result.run_id, EXIT_HOLD
     failing = totals["fail"] + totals["error"]
     if result.negative_control_run_id:
         control = totals_of(result.negative_control_run_id)

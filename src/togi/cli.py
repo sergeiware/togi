@@ -163,6 +163,9 @@ def run(
     ] = False,
     config: ConfigOpt = None,
     as_json: JsonOpt = False,
+    trial_limit: Annotated[
+        int | None, typer.Option(min=1, help="Stop at a checkpoint after this many trials.")
+    ] = None,
 ) -> None:
     """Run a suite; print the run id. Exit 5 when any trial failed or errored."""
 
@@ -177,6 +180,7 @@ def run(
             artifact_digest=artifact_digest,
             commit=commit,
             draft=draft,
+            trial_limit=trial_limit,
         )
         totals = payload["totals"]
         notice = f"; {payload['draft_notice']}" if "draft_notice" in payload else ""
@@ -185,9 +189,22 @@ def run(
             + notice,
             err=True,
         )
+        if payload.get("paused"):
+            typer.echo(f"{text}: paused at trial limit; use togi resume", err=True)
         return payload, text, code
 
     _execute(as_json, go)
+
+
+@app.command()
+def resume(
+    run_id: str,
+    trial_limit: Annotated[int, typer.Option(min=1, help="Maximum additional trials.")],
+    config: ConfigOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Continue a checkpointed run. Exit 3 if it pauses again."""
+    _execute(as_json, lambda: commands.resume(_load(config), run_id, trial_limit))
 
 
 @app.command()
