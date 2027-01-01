@@ -908,8 +908,10 @@ stderr).
 `run --trial-limit N` pauses after at most N trials. `resume RUN_ID --trial-limit N` verifies the
 saved records and continues the same run in its original trial order. A deliberate pause returns
 exit 3 and `paused: true` in JSON. The stored run stays in the `running` state until it finishes.
-This path requires fixture workspaces and a single arm with spending disabled. Batched trials
-and runner plugins are excluded. The limit counts trials and does not measure subscription use.
+This path requires fixture workspaces or local `@self` workspaces bound to the run's
+`@candidate` commit, and a single arm with spending disabled. Batched trials and runner
+plugins are excluded. The limit counts trials and does not measure subscription use.
+If strict host admission refuses a trial, the error gives the checkpoint's `run_id`.
 Resume refuses changed inputs or an interrupted trial whose outcome could not be confirmed.
 
 A refused `admit` keeps every trial it ran. Its message lists one line per trial (outcome, exit

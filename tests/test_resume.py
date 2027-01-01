@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from tests.agents import needs_bwrap
-from tests.helpers import cli_json
+from tests.conftest import git, make_repo
+from tests.helpers import cli_json, write_case, write_config
 from tests.test_cli import PASSING, project
 from togi.store import Store
 
@@ -120,3 +121,61 @@ command = {json.dumps(command)}
     run_id = result["run"]["run_id"]
     records = Store(tmp_path / "rec").read_records(run_id)
     assert records[0].admission.exit_code == 2
+
+
+@needs_bwrap
+def test_checkpoint_resumes_a_local_git_workspace_at_its_original_commit(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    original = make_repo(root, {"value": "original"})
+    allow = tmp_path / "allow"
+    allow.touch()
+    command = [
+        sys.executable,
+        "-c",
+        "import pathlib, sys; sys.exit(0 if pathlib.Path(sys.argv[1]).exists() else 2)",
+        str(allow),
+    ]
+    config = str(
+        write_config(
+            root,
+            tmp_path / "rec",
+            extra=f"""
+[admission]
+strict = true
+command = {json.dumps(command)}
+""",
+        )
+    )
+    write_case(
+        root,
+        "local",
+        """prompt = "test $(cat value) = original"
+
+[[graders]]
+type = "exit_code"
+spec = { equals = 0 }
+""",
+        workspace='workspace = { repo = "@self", commit = "@candidate" }',
+    )
+
+    code, started = cli_json(
+        "run", "--suite", "s", "--trials", "2", "--trial-limit", "1", "--config", config
+    )
+    assert code == 3, started
+    run_id = started["run"]["run_id"]
+    (root / "value").write_text("new")
+    git(root, "commit", "-qam", "Change the current checkout")
+
+    allow.unlink()
+    code, refused = cli_json("resume", run_id, "--trial-limit", "1", "--config", config)
+    assert code == 2, refused
+    assert refused["run_id"] == run_id
+    allow.touch()
+
+    code, resumed = cli_json("resume", run_id, "--trial-limit", "1", "--config", config)
+    assert code == 0, resumed
+    assert resumed["run"]["run_id"] == run_id
+    store = Store(tmp_path / "rec")
+    rows = store.read_records(run_id)
+    assert [row.comparability_key.harness_commit for row in rows] == [original, original]
+    assert store.verify(run_id).records == 2

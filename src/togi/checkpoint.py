@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 
 from togi import engine, telemetry
+from togi.cases import CANDIDATE_COMMIT, SELF_REPO
 from togi.config import Config
 from togi.errors import Refusal, TrialAdmissionRefused
 from togi.logging import close_run_log, open_run_log, unbind_contextvars
@@ -46,8 +47,17 @@ def _validate(prep: engine.PreparedRun, control: engine.PreparedRun | None) -> N
         )
     ):
         raise Refusal("trial checkpoints require a single arm with no spending or batched trials")
-    if any(case.record.workspace.fixture is None for case in prep.cases):
-        raise Refusal("trial checkpoints require fixture workspaces")
+    for case in prep.cases:
+        workspace = case.record.workspace
+        if workspace.fixture is not None:
+            continue
+        if (
+            workspace.repo == SELF_REPO
+            and workspace.commit == CANDIDATE_COMMIT
+            and prep.harness_commit is not None
+        ):
+            continue
+        raise Refusal("trial checkpoints require fixture or pinned local Git workspaces")
 
 
 @contextmanager

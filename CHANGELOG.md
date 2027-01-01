@@ -5,8 +5,9 @@
 - Opt-in strict trial admission pauses a round before spending or running a trial if the
   admission command fails. A fixture run can resume from the first refused trial.
 
-- Fixture suites can pause between trials with `togi run --trial-limit` and continue under the
-  same run ID with `togi resume`. Resume verifies the saved records before starting more trials.
+- Fixture suites and suites using the local committed candidate (`@self` at `@candidate`) can
+  pause between trials with `togi run --trial-limit` and continue under the same run ID with
+  `togi resume`. Resume verifies the saved records and keeps the original candidate commit.
 
 - Changed: a trial's copy of a repository that leaves anything out (`seal.exclude_paths`, or
   with `workspace.paths` everything outside those paths and the protected paths grading restores)
