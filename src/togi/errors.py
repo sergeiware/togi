@@ -68,6 +68,10 @@ class EnvironmentRefused(Refusal):
     """The host could not run the trial (an expired credential, for example): not a failure."""
 
 
+class TrialAdmissionRefused(EnvironmentRefused):
+    """The admission command refused before any trial ran or reserved budget."""
+
+
 class KeyMismatch(Refusal):
     """Runs that differ outside their declared candidate dimension, or whose membership is
     missing or duplicated: `compare` refuses and names each difference."""

@@ -32,6 +32,7 @@ from togi.errors import (
     IntegrityRefused,
     Refusal,
     SealRefused,
+    TrialAdmissionRefused,
     describe,
 )
 from togi.integrity import protected_targets
@@ -148,6 +149,20 @@ def read_admission(cfg: Config) -> AdmissionReading | None:
         raise SealRefused(f"admission command could not run: {exc}") from exc
     text = out.stdout.decode("utf-8", "replace")[:ADMISSION_OUTPUT_MAX]
     return AdmissionReading(exit_code=out.returncode, output=text)
+
+
+def _strict_trial_admission(cfg: Config) -> AdmissionReading:
+    try:
+        reading = read_admission(cfg)
+    except SealRefused as exc:
+        raise TrialAdmissionRefused(str(exc)) from exc
+    if reading is None:
+        raise TrialAdmissionRefused("strict trial admission needs an admission command")
+    if reading.exit_code != ADMIT:
+        raise TrialAdmissionRefused(
+            f"admission command refused the trial (exit {reading.exit_code})"
+        )
+    return reading
 
 
 def _reads_clone(g: GraderSpec) -> bool:
@@ -433,13 +448,15 @@ def execute_trial(
     round once the caller has recorded the trial: an overshoot, unresolved usage, or a host
     refusal such as an expired credential.
     """
+    readings: list[AdmissionReading | None] = []
+    if cfg.admission.strict:
+        readings.append(_strict_trial_admission(cfg))
     identity = runner.identity()
     entry_id = ""
     if identity.spends:
         if ledger is None:
             raise BudgetRefused(f"runner for {spec.case_id} can spend money and has no ledger")
         entry_id = reserve(ledger, runner, identity, spec)
-    readings: list[AdmissionReading | None] = []
     stops: list[Refusal] = []
     settled: list[bool] = []
 
@@ -511,12 +528,13 @@ def _run_sealed(
     peers: tuple[SealStore, ...],
 ) -> tuple[TrialResult, str, list[GraderResult], list[GraderResult]]:
     log = get_logger()
-    reading = read_admission(cfg)
-    readings.append(reading)
-    if reading is not None and reading.exit_code == HOLD:
-        log.info("admission.hold", detail="trials run one at a time")
-    elif reading is not None and reading.exit_code != ADMIT:
-        raise SealRefused(f"admission command refused the trial (exit {reading.exit_code})")
+    if not readings:
+        reading = read_admission(cfg)
+        readings.append(reading)
+        if reading is not None and reading.exit_code == HOLD:
+            log.info("admission.hold", detail="trials run one at a time")
+        elif reading is not None and reading.exit_code != ADMIT:
+            raise SealRefused(f"admission command refused the trial (exit {reading.exit_code})")
     source, commit = workspace_source(cfg, case, harness_commit, seals)
     inputs = None
     if case.record.workspace.paths and case.record.workspace.fixture is None:

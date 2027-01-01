@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from togi import engine, telemetry
 from togi.config import Config
-from togi.errors import Refusal
+from togi.errors import Refusal, TrialAdmissionRefused
 from togi.logging import close_run_log, open_run_log, unbind_contextvars
 from togi.records import SuiteRun, canonical_json, sha256_text
 from togi.store import Store
@@ -30,9 +30,11 @@ class Checkpoint(BaseModel):
 
 
 def _digest(cfg: Config) -> str:
-    return sha256_text(
-        canonical_json({"root": str(cfg.root.resolve()), "config": cfg.model_dump(mode="json")})
+    # Keep checkpoints made before strict admission was added resumable in the default mode.
+    config = cfg.model_dump(
+        mode="json", exclude={"admission": {"strict"}} if not cfg.admission.strict else None
     )
+    return sha256_text(canonical_json({"root": str(cfg.root.resolve()), "config": config}))
 
 
 def _validate(prep: engine.PreparedRun, control: engine.PreparedRun | None) -> None:
@@ -149,7 +151,13 @@ def _continue(prep: engine.PreparedRun, checkpoint: Checkpoint, path: Path, limi
                 # in-flight slot even if no result was appended. The artifacts may survive.
                 checkpoint.in_flight = True
                 store.write_json(path, checkpoint)
-                engine._step(prep, cases[case_id], trial, index, seals, (), seed=seed)
+                try:
+                    engine._step(prep, cases[case_id], trial, index, seals, (), seed=seed)
+                except TrialAdmissionRefused as error:
+                    checkpoint.in_flight = False
+                    store.write_json(path, checkpoint)
+                    error.details = {"run_id": run.run_id}
+                    raise
                 run = run.model_copy(update={"member_record_ids": prep.members})
                 store.write_suite_run(run)
                 checkpoint.next_trial = index + 1

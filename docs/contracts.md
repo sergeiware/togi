@@ -60,10 +60,13 @@ min_free_mb = 2048
 exclude_paths = ["evals"]              # removed from every trial clone
 
 [admission]
+strict = false                         # true requires a command and exit 0 before each trial
 max_concurrency = 1
 command = []                           # optional argv run before each trial launch:
                                        # exit 0 = admit, exit 2 = hold (run one at a time and
                                        # re-check), anything else = refuse the trial
+                                       # strict mode stops the round on any refusal; a fixture
+                                       # checkpoint stays at the first unstarted trial
 vocabulary = ["eval", "test", "judge", "experiment", "rubric", "score", "compare", "benchmark",
               "candidate", "arena"]       # words admission refuses in trial-visible case material
 

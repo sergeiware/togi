@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opt-in strict trial admission pauses a round before spending or running a trial if the
+  admission command fails. A fixture run can resume from the first refused trial.
+
 - Fixture suites can pause between trials with `togi run --trial-limit` and continue under the
   same run ID with `togi resume`. Resume verifies the saved records before starting more trials.
 
