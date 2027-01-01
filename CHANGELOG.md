@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the architecture gate crashed `togi compare` when a changed file was not UTF-8 text.
+
 - Opt-in strict trial admission pauses a round before spending or running a trial if the
   admission command fails. A fixture run can resume from the first refused trial.
 

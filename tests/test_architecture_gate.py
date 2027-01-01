@@ -249,3 +249,20 @@ def test_given_external_command_failure_when_cli_invoked_then_exits_3_with_json_
     assert payload["passed"] is False
     assert payload["findings"][0]["category"] == "external_check"
     assert "arch lint failed" in payload["findings"][0]["detail"]
+
+
+def test_given_a_changed_file_that_is_not_text_when_checked_then_it_is_skipped(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    base = _commit(repo, {"pkg/core.py": "def ok(x: int) -> int:\n    return x\n"}, "base")
+    (repo / "evidence.bin").write_bytes(b"\x89\xff\xd8")
+    (repo / "pkg/core.py").write_text("def ok(x: int) -> int:\n    return x + 1\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "binary")
+
+    record = check_diff(repo, base, _git(repo, "rev-parse", "HEAD"), ArchitectureGate())
+
+    assert record.passed, record.findings
